@@ -122,7 +122,9 @@ python scripts/benchmark_live.py --url wss://marketstream-sim-olabs123.onrender.
 
 The default of 30 clients is spread across three synthetic symbols, within the service's default connection limits. Results depend on free-tier cold starts, network path, runner location and other load, and are **not** a production service-level objective.
 
-_No live benchmark result recorded yet._
+**Verified live client benchmark — 2 December 2026:** [GitHub Actions run #46950052855](https://github.com/olabs123-hue/MarketStream/actions/runs/46950052855) (commit `8d2bf538`, GitHub-hosted Linux runner, 30 WebSocket subscribers split across BTC-USD/ETH-USD/SOL-USD, 600 s per client). All **30/30 clients connected** with **0 client failures**, receiving **17,856 messages**. Measured **p95 connect time 646.102 ms** (30 connections), **p95 fan-out skew 23.517 ms** across **1,787 comparable per-symbol sequence groups**, and **p95 inter-arrival interval 1,013.745 ms** across **17,826 intervals**. Detected **0 internal sequence gaps, 0 duplicate messages, and 0 out-of-order messages**. Initial `GET /health` took **17,443.840 ms**, followed by five warm requests with **p50 141.345 ms**.
+
+**Limitations:** These are client-side runner-specific observations, not one-way network latency, a service-level objective, or evidence of 30-day uptime. The sequence-gap metric only detects missing sequence IDs *between received updates*; it cannot prove absence of losses before the first or after the last received update. Size-one queues can drop stale observations under other loads; results do not imply lossless delivery generally.
 
 ### Availability monitoring
 
