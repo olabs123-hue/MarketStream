@@ -1,0 +1,47 @@
+name: MarketStream Live Deployment Benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Deployed WebSocket base URL'
+        default: 'wss://marketstream-sim-olabs123.onrender.com'
+        required: true
+      clients:
+        description: 'Concurrent subscribers (1-60)'
+        default: '30'
+        required: true
+      duration:
+        description: 'Seconds per client (1-3600)'
+        default: '600'
+        required: true
+jobs:
+  live-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'websockets>=13,<16'
+      - name: Measure the deployed WebSocket feed from a GitHub-hosted runner
+        env:
+          TARGET_URL: ${{ inputs.url }}
+          CLIENTS: ${{ inputs.clients }}
+          DURATION: ${{ inputs.duration }}
+        run: |
+          python scripts/benchmark_live.py --url "$TARGET_URL" --clients "$CLIENTS" \
+            --duration "$DURATION" --output live-benchmark.json
+      - name: Attach run metadata
+        if: always()
+        run: |
+          [ -f live-benchmark.json ] && python -c "import json,os; p='live-benchmark.json'; d=json.load(open(p)); d['git_commit']=os.getenv('GITHUB_SHA'); d['github_run_id']=os.getenv('GITHUB_RUN_ID'); d['runner']='github-hosted ubuntu-latest'; open(p,'w').write(json.dumps(d,indent=2)+'\n')" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-benchmark-results
+          path: live-benchmark.json
+          if-no-files-found: warn
+          retention-days: 90
