@@ -109,6 +109,25 @@ A [GitHub Actions benchmark run](https://github.com/olabs123-hue/MarketStream/ac
 
 The independent C++ benchmark is in `benchmarks/level_book_bench.cpp`; its results are not equivalent to the Python fanout measurement.
 
+### Live deployment benchmark (client-side, over the internet)
+
+`scripts/benchmark_live.py` opens concurrent WebSocket subscribers against the **deployed** service and reports, using one local monotonic clock: connection setup time, per-client inter-arrival intervals, fan-out skew (first-to-last client arrival of a matching symbol/sequence), missing/duplicate/out-of-order sequences, and failed connections. This deliberately does **not** infer one-way server-to-client latency from the server timestamp because the two clocks are not synchronized.
+
+Run manually using **Actions → MarketStream Live Deployment Benchmark → Run workflow** or locally:
+
+```bash
+pip install 'websockets>=13,<16'
+python scripts/benchmark_live.py --url wss://marketstream-sim-olabs123.onrender.com --clients 30 --duration 600 --output live-benchmark.json
+```
+
+The default of 30 clients is spread across three synthetic symbols, within the service's default connection limits. Results depend on free-tier cold starts, network path, runner location and other load, and are **not** a production service-level objective.
+
+_No live benchmark result recorded yet._
+
+### Availability monitoring
+
+To collect availability data, configure an external HTTP(s) monitor for `GET /health` (for example, every five minutes). _Monitor setup has not been verified, and no uptime percentage has yet been recorded. Report the observed availability and exact 30-day date range only after monitoring it._
+
 ## Hosting, costs and limitations
 
 - The live service uses an **existing Render free-tier Docker service**. Cold starts may occur; its default SQLite storage is **ephemeral**. Nothing in this repository requires a paid Render service.
