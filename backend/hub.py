@@ -116,6 +116,7 @@ class MarketHub:
         sequence = 0
         processor = None
         source_router = None
+        live_open = None  # first live price this stream session; basis for change_pct
         try:
             if self.source_factory is not None:
                 source_router = self.source_factory(symbol)
@@ -124,8 +125,19 @@ class MarketHub:
             while stream.subscribers and self._streams.get(symbol) is stream:
                 price = max(0.01, price * (1 + rng.gauss(0, 0.0005)))
                 vendor = source_router.next(price) if source_router is not None else None
+                if vendor is not None:
+                    # Continue the simulated walk from the last selected price so a
+                    # failover from a live feed does not jump back to a mock level.
+                    price = vendor.price
                 tick = self.make_snapshot(symbol, vendor.price if vendor else price, sequence)
                 if vendor is not None:
+                    tick["live_price"] = vendor.source == "KRAKEN"
+                    if tick["live_price"] and live_open is None:
+                        live_open = vendor.price
+                    if live_open is not None and "price" in tick:
+                        # A fixed mock reference is meaningless next to real prices.
+                        tick["change_pct"] = round((vendor.price / live_open - 1) * 100, 3)
+                        tick["change_basis"] = "session_open"
                     tick.update({"source": vendor.source,
                                  "source_sequence": vendor.source_sequence,
                                  "source_failover": vendor.failover})

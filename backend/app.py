@@ -1,4 +1,9 @@
-"""Simulated streaming market data API. No real market data or investment functions."""
+"""Streaming market data API with synthetic order books.
+
+By default every price is simulated. With MARKETSTREAM_LIVE_FEED=kraken the
+reference price comes from Kraken's public ticker (simulator as backup); order
+books stay synthetic. No trading or investment functions.
+"""
 import math
 import os
 import asyncio
@@ -15,7 +20,8 @@ from backend.hub import MarketHub, CapacityExceeded
 from backend.stateful import StatefulBook
 from backend.sequencing import SequencedBook
 from backend.analytics import AnalyticsBook
-from backend.sources import SourceRouter
+from backend.sources import SimulatedVendor, SourceRouter
+from backend.live_feed import KrakenFeed, KrakenVendor
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -57,14 +63,32 @@ def persist_tick(symbol: str, tick: dict) -> None:
     record(symbol, tick['price'], tick['timestamp'])
 
 
-hub = MarketHub(SYMBOLS, snapshot, persist_tick, max_clients=max(1, int(os.getenv('MARKETSTREAM_MAX_CLIENTS', '60'))), max_per_symbol=max(1, int(os.getenv('MARKETSTREAM_MAX_PER_SYMBOL', '30'))), processor_factory=lambda symbol: AnalyticsBook(SequencedBook(StatefulBook())), source_factory=lambda symbol: SourceRouter(symbol))
+LIVE_FEED = os.getenv('MARKETSTREAM_LIVE_FEED', '').strip().lower()
+live_feed = KrakenFeed() if LIVE_FEED == 'kraken' else None
+
+
+def make_source_router(symbol: str) -> SourceRouter:
+    if live_feed is None:
+        return SourceRouter(symbol)
+    return SourceRouter(symbol, KrakenVendor(live_feed), SimulatedVendor('SIM-A'), prefer_primary=True)
+
+
+def feed_mode() -> str:
+    return 'live-reference' if live_feed is not None else 'simulation'
+
+
+hub = MarketHub(SYMBOLS, snapshot, persist_tick, max_clients=max(1, int(os.getenv('MARKETSTREAM_MAX_CLIENTS', '60'))), max_per_symbol=max(1, int(os.getenv('MARKETSTREAM_MAX_PER_SYMBOL', '30'))), processor_factory=lambda symbol: AnalyticsBook(SequencedBook(StatefulBook())), source_factory=make_source_router)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if live_feed is not None:
+        live_feed.start()
     try:
         yield
     finally:
+        if live_feed is not None:
+            await live_feed.stop()
         await hub.close()
 
 app = FastAPI(title='MarketStream', version='1.2.0', lifespan=lifespan)
@@ -72,12 +96,14 @@ app = FastAPI(title='MarketStream', version='1.2.0', lifespan=lifespan)
 
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'mode': 'simulation'}
+    if live_feed is None:
+        return {'status': 'ok', 'mode': 'simulation'}
+    return {'status': 'ok', 'mode': feed_mode(), 'live_feed': live_feed.status()}
 
 
 @app.get('/api/stream-status')
 def stream_status():
-    return {'mode': 'simulation', **hub.connection_stats()}
+    return {'mode': feed_mode(), **hub.connection_stats()}
 
 
 @app.get('/api/analytics/{symbol}')

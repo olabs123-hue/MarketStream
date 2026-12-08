@@ -187,6 +187,18 @@ MarketStream now includes a per-symbol `SourceRouter` with two **fictional** ven
 
 
 
+## v1.4 — Optional live reference price (Kraken public ticker)
+
+Set `MARKETSTREAM_LIVE_FEED=kraken` to replace the primary simulated vendor with real prices from [Kraken's public WebSocket API v2](https://docs.kraken.com/api/docs/websocket-v2/ticker) (`wss://ws.kraken.com/v2`, `ticker` channel for BTC/USD, ETH/USD and SOL/USD). No API key is used. Without the variable, behavior is unchanged and every price is simulated.
+
+- **One upstream connection** (`backend/live_feed.py`) caches the latest trade price per symbol (bid/ask midpoint if no last price) and reconnects with exponential backoff (1–30 s, jittered; reset after a session that delivered data).
+- **`KrakenVendor` is the primary source in the existing `SourceRouter`**, with `SIM-A` as backup and `prefer_primary=True`, so the router returns to the live feed as soon as it recovers. A price is used only while the connection is up, the upstream has sent any message (Kraken heartbeats ~1/s) within 15 s, and the price is under 5 minutes old; otherwise the read raises `FeedUnavailable` and the simulator takes over.
+- **The simulator continues from the last live price**, so a failover does not jump back to the fixed mock reference level. With a live price, `change_pct` is measured against the first live price of the stream session (`change_basis: "session_open"`).
+- **Only the reference price is live.** Order-book depth, sizes, deltas and analytics remain synthetic, built around that price. Each tick carries `source` (`KRAKEN` or `SIM-A`) and `live_price`, and the UI banner changes accordingly. `/health` reports `mode: "live-reference"` and upstream connection status.
+- **Tests (`tests/test_live_feed.py`) are offline:** message parsing (snapshot/update/heartbeat/ack/invalid values), freshness rules, failover to the simulator and return to the live feed, continuity in the hub, subscription payload, and reconnect backoff with a fake socket. They do not prove behavior against Kraken's live service; that is checked on the deployed instance via `/health`.
+
+This is public market data displayed for an engineering demonstration. It is not a trading platform and not financial advice.
+
 ## v1.3 — Reliability, local source latency, and controlled fault injection
 
 The synthetic SIM-A/SIM-B ingestion layer now measures the elapsed time spent **reading an in-memory fictional vendor object, normalizing its payload and selecting the active source** with `perf_counter_ns`. It exposes:

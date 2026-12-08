@@ -1,7 +1,9 @@
 """Two independent fictional vendor payload formats and bounded failover router.
 
-Both feeds derive *synthetic* quotes from the caller's generated reference price.
-There are no network calls, exchange connections or external data vendors.
+Both simulated feeds derive *synthetic* quotes from the caller's generated
+reference price and make no network calls. In optional live mode
+(backend/live_feed.py) a Kraken-backed vendor becomes the primary source and a
+simulated vendor remains the backup.
 """
 import math
 import time
@@ -52,6 +54,8 @@ def normalize(source: str, raw: dict, expected_symbol: str) -> tuple[float, int]
         value = raw.get("instrument")
         symbol = value.replace("/", "-") if isinstance(value, str) else None
         price, sequence = raw.get("last_price"), raw.get("n")
+    elif source == "KRAKEN":
+        symbol, price, sequence = raw.get("symbol"), raw.get("price"), raw.get("seq")
     else:
         raise InvalidVendorEvent("Unknown source")
     if symbol != expected_symbol:
@@ -71,8 +75,11 @@ def normalize(source: str, raw: dict, expected_symbol: str) -> tuple[float, int]
 
 class SourceRouter:
     """Per-symbol local process router; one preferred vendor and one backup."""
-    def __init__(self, symbol: str, primary=None, backup=None):
+    def __init__(self, symbol: str, primary=None, backup=None, prefer_primary: bool = False):
         self.symbol = symbol
+        # When True (live mode) the primary is retried on every read, so the
+        # router returns to the live feed as soon as it recovers.
+        self.prefer_primary = prefer_primary
         self.sources = [primary or SimulatedVendor("SIM-A"),
                         backup or SimulatedVendor("SIM-B")]
         self.active = 0
@@ -100,7 +107,8 @@ class SourceRouter:
         """
         started = time.perf_counter_ns()
         failures = 0
-        for index in (self.active, 1 - self.active):
+        order = (0, 1) if self.prefer_primary else (self.active, 1 - self.active)
+        for index in order:
             source = self.sources[index]
             try:
                 price, sequence = self._accept(
@@ -123,7 +131,7 @@ class SourceRouter:
                                    processing_us=round(elapsed, 3),
                                    failover_us=round(failover_us, 3) if failover_us is not None else None,
                                    attempts=failures + 1)
-        raise FeedUnavailable("Both simulated sources unavailable or invalid")
+        raise FeedUnavailable("Both sources unavailable or invalid")
 
     def close(self):
         pass
