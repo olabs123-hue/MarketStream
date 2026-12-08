@@ -1,0 +1,32 @@
+name: Live Kraken deployment smoke
+on:
+  push:
+    branches:
+      - test/live-kraken-deployment-smoke
+    paths:
+      - scripts/smoke_live_reference.py
+      - .github/workflows/kraken-live-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install WebSocket client
+        run: python -m pip install 'websockets>=13,<16'
+      - name: Verify public Kraken reference ticks for three symbols
+        run: python scripts/smoke_live_reference.py --timeout 45 --output kraken-live-smoke.json
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-live-smoke-evidence
+          path: kraken-live-smoke.json
+          if-no-files-found: ignore
+          retention-days: 90
