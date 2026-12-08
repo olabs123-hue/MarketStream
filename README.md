@@ -187,6 +187,10 @@ MarketStream now includes a per-symbol `SourceRouter` with two **fictional** ven
 
 
 
+### Deployed Kraken WebSocket verification (8 December 2026)
+
+[Passing live Kraken smoke workflow](https://github.com/olabs123-hue/MarketStream/actions/runs/48077831696) verified deployment `bc88321a` with `MARKETSTREAM_LIVE_FEED=kraken`. The runner confirmed `/health` reported `live_feed.connected: true` and observed one positive `KRAKEN`-sourced `live_price: true` WebSocket tick for each **BTC-USD, ETH-USD and SOL-USD**. Each tick retained `simulated: true` for the synthetic order book. The workflow artifact `kraken-live-smoke-evidence` records the observed per-symbol values. This verifies **live external feed delivery at one point in time**, not long-term availability, quote accuracy against another independent exchange source, simulated outage recovery, or production reliability. Re-run manually through Actions → Live Kraken deployment smoke to gather new evidence.
+
 ## v1.4 — Optional live reference price (Kraken public ticker)
 
 Set `MARKETSTREAM_LIVE_FEED=kraken` to replace the primary simulated vendor with real prices from [Kraken's public WebSocket API v2](https://docs.kraken.com/api/docs/websocket-v2/ticker) (`wss://ws.kraken.com/v2`, `ticker` channel for BTC/USD, ETH/USD and SOL/USD). No API key is used. Without the variable, behavior is unchanged and every price is simulated.
