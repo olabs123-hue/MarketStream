@@ -187,6 +187,12 @@ MarketStream now includes a per-symbol `SourceRouter` with two **fictional** ven
 
 
 
+### Ten-minute WebSocket benchmark with live-reference mode enabled (8 December 2026)
+
+[Successful GitHub Actions benchmark — run #46950052855, attempt 2](https://github.com/olabs123-hue/MarketStream/actions/runs/46950052855/attempts/2) ran for **600 seconds** against the Kraken-enabled Render service using **30 concurrent WebSocket subscribers**. The `live-benchmark-results` artifact for attempt 2 records **30/30 connected**, **17,836 messages delivered**, **0 detected internal sequence gaps**, **0 duplicate messages**, **0 out-of-order messages**, **24.046 ms client-side p95 fan-out skew**, and **525.035 ms p95 connection setup**. Initial HTTP health probe: **226.263 ms**. The benchmark's recorded code revision (`8d2bf538`) is the runner's benchmark workflow revision, **not** the deployed application revision; the deployment was on `bc88321a` when live mode was enabled. A [separate passing Kraken-source smoke test](https://github.com/olabs123-hue/MarketStream/actions/runs/48077831696) confirmed actual `KRAKEN` reference-price WebSocket ticks for BTC, ETH and SOL.
+
+**Scope:** The 600-second benchmark does not record each tick's price-source field and therefore cannot prove every measured tick came from Kraken. The independently measured Kraken smoke verifies live feed delivery at a point in time. The sequence-gap counter detects missing IDs *between delivered messages*, not lost initial or final data. These are runner-specific synthetic client observations, not 30-day uptime, tested live outage recovery, guaranteed lossless delivery or a production SLO.
+
 ### Deployed Kraken WebSocket verification (8 December 2026)
 
 [Passing live Kraken smoke workflow](https://github.com/olabs123-hue/MarketStream/actions/runs/48077831696) verified deployment `bc88321a` with `MARKETSTREAM_LIVE_FEED=kraken`. The runner confirmed `/health` reported `live_feed.connected: true` and observed one positive `KRAKEN`-sourced `live_price: true` WebSocket tick for each **BTC-USD, ETH-USD and SOL-USD**. Each tick retained `simulated: true` for the synthetic order book. The workflow artifact `kraken-live-smoke-evidence` records the observed per-symbol values. This verifies **live external feed delivery at one point in time**, not long-term availability, quote accuracy against another independent exchange source, simulated outage recovery, or production reliability. Re-run manually through Actions → Live Kraken deployment smoke to gather new evidence.
